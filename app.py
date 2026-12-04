@@ -7,7 +7,9 @@ from database.repositories import (
     get_scenarios,
     get_simulation_runs
 )
-
+from frontend.mission_planner import (
+    show_mission_planner
+)
 from frontend.drone_configuration import (
     show_drone_configuration
 )
@@ -173,10 +175,11 @@ elif page == "Scenario Management":
 
 # Upcoming modules
 
+# Mission Planner
+
 elif page == "Mission Planner":
 
-    st.header("Mission Planner")
-    st.info("Mission planning integration is pending.")
+    show_mission_planner()
 
 
 elif page == "Simulation Monitor":
