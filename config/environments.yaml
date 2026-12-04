@@ -1,0 +1,41 @@
+
+environments:
+  open_field:
+    name: Open Field
+    terrain: Flat
+    wind_speed: 2
+    temperature: 25
+    visibility: 10000
+    obstacle_density: Low
+
+  urban:
+    name: Urban Environment
+    terrain: Buildings
+    wind_speed: 5
+    temperature: 30
+    visibility: 5000
+    obstacle_density: High
+
+  mountain:
+    name: Mountain Terrain
+    terrain: Uneven
+    wind_speed: 8
+    temperature: 15
+    visibility: 7000
+    obstacle_density: Medium
+
+  windy:
+    name: High Wind Environment
+    terrain: Flat
+    wind_speed: 12
+    temperature: 22
+    visibility: 8000
+    obstacle_density: Low
+
+  forest:
+    name: Forest Environment
+    terrain: Vegetation
+    wind_speed: 3
+    temperature: 24
+    visibility: 3000
+    obstacle_density: High

@@ -1,0 +1,31 @@
+
+drone_models:
+  quadcopter:
+    name: Standard Quadcopter
+    type: Multirotor
+    motors: 4
+    mass_kg: 1.5
+    max_speed: 15
+    max_altitude: 120
+    battery_capacity_mah: 5000
+    flight_time_minutes: 25
+
+  hexacopter:
+    name: Heavy Lift Hexacopter
+    type: Multirotor
+    motors: 6
+    mass_kg: 3.5
+    max_speed: 12
+    max_altitude: 120
+    battery_capacity_mah: 10000
+    flight_time_minutes: 30
+
+  fixed_wing:
+    name: Fixed Wing UAV
+    type: Fixed Wing
+    motors: 1
+    mass_kg: 2.8
+    max_speed: 30
+    max_altitude: 120
+    battery_capacity_mah: 8000
+    flight_time_minutes: 60

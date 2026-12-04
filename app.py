@@ -1,7 +1,25 @@
+
 import streamlit as st
+
 from database.schema import initialize_database
 
-initialize_database()
+from database.repositories import (
+    get_scenarios,
+    get_simulation_runs
+)
+
+from frontend.drone_configuration import (
+    show_drone_configuration
+)
+
+from frontend.environment_configuration import (
+    show_environment_configuration
+)
+
+from frontend.scenario_management import (
+    show_scenario_management
+)
+
 
 st.set_page_config(
     page_title="AeroTwin",
@@ -9,10 +27,30 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🚁 AeroTwin")
-st.subheader("Virtual Testing for Drone Missions")
+initialize_database()
 
-st.sidebar.title("AeroTwin Navigation")
+
+# Session state
+
+if "drone_model" not in st.session_state:
+    st.session_state["drone_model"] = "quadcopter"
+
+if "environment" not in st.session_state:
+    st.session_state["environment"] = "open_field"
+
+
+# Application header
+
+st.title("🚁 AeroTwin")
+st.caption(
+    "Virtual Drone Testing and Intelligent Simulation Platform"
+)
+
+
+# Sidebar navigation
+
+st.sidebar.title("AeroTwin")
+st.sidebar.caption("Version 1.0 — Prototype")
 
 page = st.sidebar.radio(
     "Select Module",
@@ -20,6 +58,7 @@ page = st.sidebar.radio(
         "Dashboard",
         "Drone Configuration",
         "Environment Configuration",
+        "Scenario Management",
         "Mission Planner",
         "Simulation Monitor",
         "Telemetry",
@@ -28,93 +67,137 @@ page = st.sidebar.radio(
     ]
 )
 
+st.sidebar.divider()
+
+st.sidebar.success("Database Connected")
+
+st.sidebar.write(
+    "Selected Drone:",
+    st.session_state["drone_model"]
+)
+
+st.sidebar.write(
+    "Environment:",
+    st.session_state["environment"]
+)
+
+
+# Dashboard
+
 if page == "Dashboard":
+
     st.header("Project Dashboard")
 
-    col1, col2, col3 = st.columns(3)
+    scenarios = get_scenarios()
+    runs = get_simulation_runs()
 
-    col1.metric("Simulation Runs", "0")
-    col2.metric("Active Drones", "0")
-    col3.metric("Anomaly Alerts", "0")
-
-    st.info(
-        "Welcome to AeroTwin. "
-        "Simulation integration will be enabled in the next phase."
+    completed = sum(
+        run["status"] == "Completed"
+        for run in runs
     )
+
+    running = sum(
+        run["status"] == "Running"
+        for run in runs
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Saved Scenarios", len(scenarios))
+    col2.metric("Simulation Runs", len(runs))
+    col3.metric("Completed Runs", completed)
+    col4.metric("Running Simulations", running)
+
+    st.divider()
+
+    st.subheader("Recent Scenarios")
+
+    if scenarios:
+
+        st.dataframe(
+            [
+                {
+                    "Name": record["name"],
+                    "Drone": record["configuration"].get(
+                        "drone_model", "quadcopter"
+                    ),
+                    "Environment": record["configuration"].get(
+                        "environment", "open_field"
+                    ),
+                    "Altitude (m)": record["configuration"].get(
+                        "altitude"
+                    ),
+                    "Speed (m/s)": record["configuration"].get(
+                        "speed"
+                    )
+                }
+                for record in scenarios[:5]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("Create your first simulation scenario.")
+
+    st.subheader("Recent Simulation Runs")
+
+    if runs:
+
+        st.dataframe(
+            runs[:5],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("No simulation runs recorded yet.")
+
+
+# Configuration modules
 
 elif page == "Drone Configuration":
-    st.header("Drone Configuration")
 
-    drone = st.selectbox(
-        "Select Drone",
-        ["Iris Quadcopter", "Custom Quadcopter"]
-    )
+    show_drone_configuration()
 
-    battery = st.selectbox(
-        "Battery",
-        ["3S", "4S", "6S"]
-    )
-
-    payload = st.number_input(
-        "Payload (kg)",
-        min_value=0.0,
-        value=0.5
-    )
-
-    st.write({
-        "Drone": drone,
-        "Battery": battery,
-        "Payload": payload
-    })
 
 elif page == "Environment Configuration":
-    st.header("Environment Configuration")
 
-    terrain = st.selectbox(
-        "Terrain",
-        ["Flatland", "Mountain", "Urban"]
-    )
+    show_environment_configuration()
 
-    weather = st.selectbox(
-        "Weather",
-        ["Clear", "Windy", "Rain"]
-    )
 
-    lighting = st.selectbox(
-        "Lighting",
-        ["Day", "Night"]
-    )
+elif page == "Scenario Management":
+
+    show_scenario_management()
+
+
+# Upcoming modules
 
 elif page == "Mission Planner":
+
     st.header("Mission Planner")
+    st.info("Mission planning integration is pending.")
 
-    mission = st.selectbox(
-        "Mission Type",
-        ["Waypoint", "Surveillance", "Survey"]
-    )
-
-    altitude = st.number_input(
-        "Altitude (m)",
-        min_value=1,
-        value=20
-    )
-
-    speed = st.number_input(
-        "Speed (m/s)",
-        min_value=1,
-        value=5
-    )
 
 elif page == "Simulation Monitor":
+
     st.header("Simulation Monitor")
     st.warning("Webots and ArduPilot integration is pending.")
 
+
 elif page == "Telemetry":
+
     st.header("Live Telemetry")
-    st.info("Waiting for MAVLink connection.")
+    st.info("Waiting for MAVLink integration.")
+
 
 elif page == "Performance Analysis":
+
     st.header("Performance Analysis")
+    st.info("Performance dashboard integration is pending.")
+
 
 elif page == "Scenario Comparison":
+
     st.header("Scenario Comparison")
+    st.info("Simulation comparison integration is pending.")
