@@ -1,9 +1,19 @@
+
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path("data/aerotwin.db")
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+BASE_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = BASE_DIR / "data" / "aerotwin.db"
 
-def get_connection():
 
-    return sqlite3.connect(DB_PATH)
+def get_connection(db_path=None):
+
+    path = Path(db_path) if db_path is not None else DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    connection = sqlite3.connect(path)
+
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+
+    return connection
