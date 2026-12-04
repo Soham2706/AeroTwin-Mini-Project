@@ -1,10 +1,15 @@
 
 import sqlite3
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "data" / "aerotwin.db"
-
+DB_PATH = Path(
+    os.environ.get(
+        "AEROTWIN_DB_PATH",
+        str(BASE_DIR / "data" / "aerotwin.db")
+    )
+)
 
 def get_connection(db_path=None):
 
