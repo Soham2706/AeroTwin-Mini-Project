@@ -19,6 +19,7 @@ from frontend.simulation_monitor import show_simulation_monitor
 from frontend.telemetry_dashboard import show_telemetry_dashboard
 from frontend.performance_dashboard import show_performance_dashboard
 from frontend.comparison_dashboard import show_comparison_dashboard
+from frontend.digital_twin_dashboard import render as show_digital_twin_dashboard
 
 
 st.set_page_config(
@@ -53,7 +54,8 @@ PAGES = {
     "Simulation Monitor": show_simulation_monitor,
     "Telemetry": show_telemetry_dashboard,
     "Performance Analysis": show_performance_dashboard,
-    "Scenario Comparison": show_comparison_dashboard
+    "Scenario Comparison": show_comparison_dashboard,
+    "Digital Twin & Intelligence": show_digital_twin_dashboard
 }
 
 

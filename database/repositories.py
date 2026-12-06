@@ -244,3 +244,51 @@ def get_performance_results(run_id, db_path=None):
         """, (run_id,)).fetchall()
 
         return [dict(row) for row in rows]
+
+
+def save_flight_analysis(run_id, results, db_path=None):
+
+    import json
+
+    metrics = json.dumps(results, allow_nan=False)
+
+    with closing(get_connection(db_path)) as connection:
+        with connection:
+
+            connection.execute("""
+                INSERT INTO flight_analysis_results
+                    (run_id, metrics)
+                VALUES (?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    metrics = excluded.metrics,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (run_id, metrics))
+
+            row = connection.execute("""
+                SELECT id
+                FROM flight_analysis_results
+                WHERE run_id = ?
+            """, (run_id,)).fetchone()
+
+            return row["id"]
+
+
+def get_flight_analysis(run_id, db_path=None):
+
+    import json
+
+    with closing(get_connection(db_path)) as connection:
+
+        row = connection.execute("""
+            SELECT *
+            FROM flight_analysis_results
+            WHERE run_id = ?
+        """, (run_id,)).fetchone()
+
+        if row is None:
+            return None
+
+        result = dict(row)
+        result["metrics"] = json.loads(result["metrics"])
+
+        return result

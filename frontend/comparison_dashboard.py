@@ -1,16 +1,22 @@
-
 import streamlit as st
 import pandas as pd
 
 from database.repositories import (
     get_simulation_runs,
-    get_performance_results
+    get_performance_results,
+    get_flight_analysis
 )
 
 
 def show_comparison_dashboard():
 
     st.header("Scenario Comparison")
+
+    mode = st.radio(
+        "Comparison Type",
+        ["Recorded Flight Analysis", "Mission Performance"],
+        horizontal=True
+    )
 
     runs = get_simulation_runs()
 
@@ -23,20 +29,37 @@ def show_comparison_dashboard():
 
     for run in completed_runs:
 
-        results = get_performance_results(run["id"])
+        run_id = run["id"]
 
-        if results:
-            available[run["id"]] = {
-                "run": run,
-                "performance": results[-1]
-            }
+        if mode == "Recorded Flight Analysis":
+
+            analysis = get_flight_analysis(run_id)
+
+            if analysis:
+                available[run_id] = {
+                    "run": run,
+                    "metrics": analysis["metrics"]
+                }
+
+        else:
+
+            results = get_performance_results(run_id)
+
+            if results:
+                available[run_id] = {
+                    "run": run,
+                    "metrics": results[0]
+                }
+
+    st.metric("Available Completed Runs", len(available))
 
     if len(available) < 2:
 
         st.info(
-            "At least two completed simulation runs "
-            "with performance results are required."
+            "At least two completed runs with "
+            "matching analysis types are required."
         )
+
         return
 
     selected = st.multiselect(
@@ -46,7 +69,8 @@ def show_comparison_dashboard():
             f'Run {key} - '
             f'{available[key]["run"]["scenario_name"]}'
         ),
-        default=list(available)[:2]
+        default=list(available)[:2],
+        key=f"comparison_{mode}"
     )
 
     if len(selected) < 2:
@@ -58,21 +82,47 @@ def show_comparison_dashboard():
     for run_id in selected:
 
         entry = available[run_id]
+        metrics = entry["metrics"]
 
-        result = entry["performance"]
-
-        comparison.append({
+        row = {
             "Run": f"Run {run_id}",
             "Scenario": entry["run"]["scenario_name"],
-            "Mission Completion (%)":
-                result["mission_completion"],
             "Average Altitude (m)":
-                result["average_altitude"],
-            "Altitude Deviation (m)":
-                result["altitude_stability"],
+                metrics["average_altitude"],
+            "Overall Altitude Deviation (m)":
+                metrics["altitude_stability"],
             "Flight Distance (m)":
-                result["path_length"]
-        })
+                metrics["path_length"]
+        }
+
+        if mode == "Recorded Flight Analysis":
+
+            row.update({
+                "Duration (s)":
+                    metrics["duration_seconds"],
+                "Telemetry Samples":
+                    metrics["sample_count"],
+                "Sampling Rate (Hz)":
+                    metrics["sampling_rate_hz"],
+                "Target Altitude (m)":
+                    metrics["target_altitude"],
+                "Target Reached":
+                    metrics["target_reached"],
+                "Target-Band Deviation (m)":
+                    metrics["target_band_deviation"],
+                "Mean Altitude Error (m)":
+                    metrics["mean_absolute_altitude_error"],
+                "Battery Decrease (pp)":
+                    metrics["battery_consumption"]
+            })
+
+        else:
+
+            row["Mission Completion (%)"] = (
+                metrics["mission_completion"]
+            )
+
+        comparison.append(row)
 
     df = pd.DataFrame(comparison)
 
@@ -84,19 +134,45 @@ def show_comparison_dashboard():
         use_container_width=True
     )
 
-    metrics = [
-        "Mission Completion (%)",
-        "Average Altitude (m)",
-        "Altitude Deviation (m)",
-        "Flight Distance (m)"
-    ]
+    if mode == "Recorded Flight Analysis":
 
-    for metric in metrics:
+        st.caption(
+            "Compare flights with similar objectives, "
+            "durations and operating conditions. "
+            "Missing target-band measurements are "
+            "not treated as zero."
+        )
+
+        chart_metrics = [
+            "Duration (s)",
+            "Flight Distance (m)",
+            "Sampling Rate (Hz)",
+            "Target-Band Deviation (m)",
+            "Mean Altitude Error (m)",
+            "Battery Decrease (pp)"
+        ]
+
+    else:
+
+        chart_metrics = [
+            "Mission Completion (%)",
+            "Average Altitude (m)",
+            "Overall Altitude Deviation (m)",
+            "Flight Distance (m)"
+        ]
+
+    for metric in chart_metrics:
 
         st.subheader(metric)
 
+        chart_df = df[["Run", metric]].dropna()
+
+        if chart_df.empty:
+            st.info("No measurements available.")
+            continue
+
         st.bar_chart(
-            df,
+            chart_df,
             x="Run",
             y=metric
         )

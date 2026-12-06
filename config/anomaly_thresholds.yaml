@@ -1,0 +1,5 @@
+altitude_deviation: 3.0
+battery_low: 20.0
+battery_critical: 10.0
+high_altitude: 100.0
+telemetry_gap: 2.0

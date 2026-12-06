@@ -60,6 +60,18 @@ def initialize_database(db_path=None):
                     REFERENCES simulation_runs(id)
             );
 
+
+            CREATE TABLE IF NOT EXISTS flight_analysis_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id INTEGER NOT NULL UNIQUE,
+                metrics TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(run_id)
+                    REFERENCES simulation_runs(id)
+                    ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_telemetry_run
                 ON telemetry(run_id);
         """)

@@ -41,7 +41,7 @@ def show_dashboard():
 
     col1.success("Database: Available")
     col2.info("Webots: Integration Pending")
-    col3.info("ArduPilot: Integration Pending")
+    col3.success("ArduPilot: SITL Controller Implemented")
 
     st.subheader("Recent Scenarios")
 
