@@ -1,6 +1,6 @@
 
 import streamlit as st
-import pandas as pd
+from frontend.mission_map import waypoint_editor
 
 from database.repositories import (
     get_scenarios,
@@ -16,7 +16,7 @@ from backend.mission_manager import (
 
 def show_mission_planner():
 
-    st.header("Autonomous Mission Planner")
+    st.header("Mission Design Studio")
 
     scenarios = get_scenarios()
 
@@ -73,87 +73,19 @@ def show_mission_planner():
         key=f"mission_name_{scenario_id}"
     )
 
-    st.subheader("Mission Waypoints")
+    waypoints = waypoint_editor(scenario_id, scenario["altitude"])
 
-    st.caption(
-        "Add, edit or remove waypoints in the table."
-    )
-
-    default_waypoints = pd.DataFrame([
-        {
-            "latitude": 12.9700,
-            "longitude": 77.5900,
-            "altitude": float(scenario["altitude"])
-        },
-        {
-            "latitude": 12.9710,
-            "longitude": 77.5900,
-            "altitude": float(scenario["altitude"])
-        },
-        {
-            "latitude": 12.9710,
-            "longitude": 77.5910,
-            "altitude": float(scenario["altitude"])
-        },
-        {
-            "latitude": 12.9700,
-            "longitude": 77.5910,
-            "altitude": float(scenario["altitude"])
-        }
-    ])
-
-    edited_waypoints = st.data_editor(
-        default_waypoints,
-        num_rows="dynamic",
-        hide_index=True,
-        use_container_width=True,
-        key=f"waypoints_{scenario_id}",
-        column_config={
-            "latitude": st.column_config.NumberColumn(
-                "Latitude",
-                min_value=-90.0,
-                max_value=90.0,
-                format="%.6f",
-                required=True
-            ),
-            "longitude": st.column_config.NumberColumn(
-                "Longitude",
-                min_value=-180.0,
-                max_value=180.0,
-                format="%.6f",
-                required=True
-            ),
-            "altitude": st.column_config.NumberColumn(
-                "Altitude (m)",
-                min_value=1.0,
-                required=True
-            )
-        }
-    )
-
-    waypoints = edited_waypoints.to_dict(
-        orient="records"
-    )
-
-    errors = validate_mission(
-        scenario,
-        waypoints
-    )
-
-    if errors:
-
-        for error in errors:
-            st.error(error)
-
+    if len(waypoints) < 2:
+        st.info("Select at least two waypoints to estimate and save a mission.")
+        show_saved_missions(scenario_id)
         return
 
-    st.subheader("Waypoint Map")
-
-    st.map(
-        edited_waypoints,
-        latitude="latitude",
-        longitude="longitude"
-    )
+    errors = validate_mission(scenario, waypoints)
+    if errors:
+        for error in errors:
+            st.error(error)
+        show_saved_missions(scenario_id)
+        return
 
     st.subheader("Mission Estimation")
 
@@ -227,6 +159,11 @@ def show_mission_planner():
 
             st.error(str(error))
 
+    show_saved_missions(scenario_id)
+
+
+def show_saved_missions(scenario_id):
+
     st.divider()
 
     st.subheader("Saved Missions")
@@ -252,3 +189,4 @@ def show_mission_planner():
                 hide_index=True,
                 use_container_width=True
             )
+

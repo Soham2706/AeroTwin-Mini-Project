@@ -53,7 +53,14 @@ if "environment" not in st.session_state:
 # APPLICATION HEADER
 # ==========================================
 
-st.title("🚁 AeroTwin")
+st.markdown(
+    """<div style="border:1px solid #29465c;border-radius:16px;padding:20px 24px;
+    background:linear-gradient(110deg,#13283a,#0c1726);margin-bottom:12px">
+    <div style="font-size:12px;letter-spacing:3px;color:#33D7B0">AEROTWIN / UAV SIMULATION</div>
+    <div style="font-size:34px;font-weight:700;color:#E4EDF5">Mission Operations Platform</div>
+    </div>""",
+    unsafe_allow_html=True
+)
 
 st.caption(
     "Virtual Drone Testing and Intelligent Simulation Platform"
@@ -74,9 +81,7 @@ PAGES = {
 
     "Mission Planner": show_mission_planner,
 
-    "Python Simulation": show_python_simulation,
-
-    "Python Analysis": show_python_analysis,
+    "Mission Control · Live": show_python_simulation,
 
     "Intelligent Flight Experiments": show_python_analysis,
 
@@ -95,7 +100,8 @@ PAGES = {
 # SIDEBAR NAVIGATION
 # ==========================================
 
-st.sidebar.title("AeroTwin Navigation")
+st.sidebar.title("AeroTwin")
+st.sidebar.caption("SIMULATION / MISSION OPERATIONS")
 
 st.sidebar.caption(
     f"Version {APP_VERSION} | Prototype"

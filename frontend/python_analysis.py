@@ -271,13 +271,18 @@ def show_python_analysis():
             signatures.append((
                 run_details["mission"]["waypoints"],
                 metrics["mission_speed"],
-                metrics["physics_model"]
+                metrics["physics_model"],
+                metrics.get("terrain", "legacy"),
+                metrics.get("sim_rate", "legacy")
             ))
 
             rows.append({
                 "Run": f"Run {run_id}",
 
                 "Status": entry["run"]["status"],
+                "Physics Model": metrics["physics_model"],
+                "Terrain": metrics.get("terrain", "Not recorded"),
+                "Physics Hz": metrics.get("sim_rate", "Not recorded"),
 
                 "Wind Speed (m/s)":
                     metrics["wind_speed"],
@@ -314,7 +319,7 @@ def show_python_analysis():
         ):
             st.warning(
                 "The selected runs have different missions, "
-                "speeds or models. Differences cannot be "
+                "speeds, models, terrains or physics rates. Differences cannot be "
                 "attributed solely to wind."
             )
 
@@ -346,3 +351,4 @@ def show_python_analysis():
             file_name="aerotwin_experiment_comparison.csv",
             mime="text/csv"
         )
+

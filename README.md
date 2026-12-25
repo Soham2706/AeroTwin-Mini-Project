@@ -207,3 +207,65 @@ It is not a certified flight control or UAV safety system.
 Synthetic fault data is separate from recorded
 simulation telemetry and does not represent actual
 flight failures.
+
+
+## Phase 2 — live Python mission control
+
+The earlier SITL/Webots sections above describe the historical MVP. The new
+Mission Control page uses RotorPy only; it requires no SITL, PX4, ArduPilot or
+Webots process. The legacy modules remain available for compatibility.
+
+### Run (Windows / VS Code)
+
+Activate your existing working virtual environment, then:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pytest -q
+python -m streamlit run app.py
+```
+
+1. Create a **quadcopter** scenario in Scenario Management.
+2. In Mission Planner / Mission Design Studio, zoom into the map and click
+   individual positions. The route starts empty; no demonstration waypoints
+   are inserted. Exact latitude/longitude entry is an alternative. Apply
+   table edits before saving. For evaluation, choose an 8–10 m route.
+3. Save the mission and open **Mission Control · Live**. Select the saved
+   mission, physics model, terrain, wind, speed and physics rate.
+4. Execute once. The live map and local 3D view update from actual solver
+   state during execution (throttled to avoid rendering each integration step).
+   After completion, review the final map, replay, metrics, CSV and PDF.
+5. Open Intelligent Flight Experiments to compare saved runs or evaluate
+   synthetic faults. Use matching mission/model/terrain/speed/rate to isolate wind.
+
+Map tiles require internet access. Exact-coordinate entry and the local 3D
+simulation work without tiles; disable online tiles in Mission Control if
+necessary. The visual map is geographic context, not real terrain data.
+
+### Objective coverage and boundaries
+
+| Objective area | Implementation |
+|---|---|
+| Drone selection | Crazyflie and Hummingbird dynamics; generic configuration retained |
+| Environment | Constant wind and simplified obstacle worlds; map is contextual |
+| Mission planning | User-selected geographic waypoints, altitude and ordered route |
+| Autonomous execution | SE3 controller with live simulated position and attitude |
+| Telemetry | Recorded position, velocity, orientation, motor controls and estimated battery |
+| Performance | Waypoint completion, tracking RMSE, error, distance, stability and duration |
+| Intelligent assessment | Rule-based events and offline synthetic fault injection |
+| Comparison and reporting | Saved run comparisons, CSV and PDF |
+
+The virtual vehicle begins in hover at its first waypoint; no physical
+aircraft is connected. There is no automatic obstacle avoidance, calibrated
+electrical battery model, realistic weather/terrain reconstruction or real
+autopilot firmware in the Python-only simulation. New stored runs record
+the selected physics model, terrain and simulation frequency; historical
+runs created by earlier code may contain hardcoded Crazyflie metadata.
+The original backend and original tests are retained; validate the new
+branch on the target Windows laptop before the review.
+
+**Repository hygiene:** the previous phase-2 commit contains a tracked
+`.venv-phase2/` directory. New named virtual environments are ignored;
+the existing tracked directory is intentionally not deleted in this upgrade
+to avoid removing a student's local environment on checkout. Untrack it in
+a separate housekeeping commit after backing up the local environment.

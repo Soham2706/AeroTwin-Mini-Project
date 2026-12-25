@@ -1,3 +1,4 @@
+from collections import Counter
 import numpy as np
 import streamlit as st
 import plotly.graph_objects as go
@@ -8,6 +9,9 @@ from database.repositories import (
 )
 
 from frontend.flight_animation import add_flight_animation
+from frontend.live_console import LiveFlightConsole
+from frontend.mission_map import flight_map
+from simulation.world_builder import build_world
 
 from config.settings import get_environments
 
@@ -15,9 +19,11 @@ from simulation.drone_models import DRONE_MODELS
 from simulation.world_builder import TERRAIN_OPTIONS
 
 from database.python_runs import save_python_run
+from analysis.python_experiments import analyze_python_telemetry
+from reports.report_generator import generate_flight_report
 
 from backend.python_mission_manager import (
-    PythonMissionManager
+    PythonMissionManager, geographic_to_local
 )
 
 
@@ -76,7 +82,8 @@ def add_terrain_mesh(fig, obstacles):
 
 def show_python_simulation():
 
-    st.header("AeroTwin Physics Simulation")
+    st.header("Mission Control")
+    st.caption("SIMULATED FLIGHT OPERATIONS  •  RotorPy / SE3 / local physics")
 
     st.success(
         "RotorPy simulation backend available"
@@ -138,6 +145,12 @@ def show_python_simulation():
     )
 
     mission = mission_options[mission_id]
+    local = geographic_to_local(mission["waypoints"])
+    mission_distance = float(np.linalg.norm(np.diff(local, axis=0), axis=1).sum())
+    route1, route2, route3 = st.columns(3)
+    route1.metric("Route legs", len(local) - 1)
+    route2.metric("Planned distance", f"{mission_distance:.2f} m")
+    route3.metric("Saved mission", mission["name"])
 
     # ==========================================
     # ENVIRONMENT CONFIGURATION
@@ -267,6 +280,22 @@ def show_python_simulation():
         "constant wind and nominal mission speed."
     )
 
+    rate_col, tile_col = st.columns(2)
+    sim_rate = rate_col.select_slider(
+        "Physics frequency (Hz)", options=[50, 100], value=50,
+        key=f"physics_rate_{scenario_id}"
+    )
+    tiles = tile_col.checkbox("Online map tiles", value=True, key=f"map_tiles_{scenario_id}")
+    estimated_seconds = mission_distance / mission_speed + 2.0
+    st.metric("Estimated simulated duration", f"{estimated_seconds:.1f} s")
+    if estimated_seconds > 60:
+        st.warning("This route may take several minutes to compute. Use a short route for a live review.")
+    with st.expander("Route preview", expanded=False):
+        st.plotly_chart(
+            flight_map(mission["waypoints"], tiles=tiles),
+            use_container_width=True, key=f"route_preview_{mission_id}"
+        )
+
     result_key = (
         f"python_result_{scenario_id}_{mission_id}"
     )
@@ -293,6 +322,11 @@ def show_python_simulation():
             ):
 
                 manager = PythonMissionManager()
+                _, obstacles = build_world(local, terrain)
+                console = LiveFlightConsole(
+                    mission["waypoints"], local, model_id, obstacles,
+                    add_terrain_mesh, tiles=tiles
+                )
 
                 result = manager.execute(
                     scenario=scenario,
@@ -300,8 +334,11 @@ def show_python_simulation():
                     wind_speed=wind_speed,
                     mission_speed=mission_speed,
                     model_id=model_id,
-                    terrain=terrain
+                    terrain=terrain,
+                    sim_rate=sim_rate,
+                    on_frame=console
                 )
+                console.finish(result)
 
                 # Save simulation results
 
@@ -359,6 +396,7 @@ def show_python_simulation():
     if (
         result["model_id"] != model_id
         or result["terrain"] != terrain
+        or result.get("sim_rate", 50) != sim_rate
         or not np.isclose(
             result["wind_speed"],
             wind_speed
@@ -524,6 +562,15 @@ def show_python_simulation():
     # ==========================================
     # INTERACTIVE 3D FLIGHT SIMULATION
     # ==========================================
+
+    st.subheader("Recorded geographic flight")
+    recorded = telemetry[["x", "y", "altitude"]].to_numpy()
+    stride = max(1, len(recorded) // 500)
+    indices = np.unique(np.r_[np.arange(0, len(recorded), stride), len(recorded)-1])
+    st.plotly_chart(
+        flight_map(mission["waypoints"], recorded[indices], tiles=tiles),
+        use_container_width=True, key=f'recorded_map_{result["run_id"]}'
+    )
 
     st.subheader(
         "Interactive 3D Flight Simulation"
@@ -907,6 +954,32 @@ def show_python_simulation():
 
         mime="text/csv"
     )
+
+    with st.expander("Mission report and rule-based assessment"):
+        analysis = analyze_python_telemetry(telemetry.to_dict("records"))
+        events = analysis["events"]
+        assessment = {
+            "status": "Critical" if analysis["critical_events"] else (
+                "Needs Review" if analysis["warning_events"] or not result["completed"] else "Nominal"
+            ),
+            "method": "RotorPy telemetry rules; simulated flight only",
+            "critical_events": analysis["critical_events"],
+            "warning_events": analysis["warning_events"],
+            "total_events": analysis["total_events"],
+            "event_counts": dict(Counter(e["code"] for e in events)),
+            "recommendations": [
+                "Review tracking error and simulation exit status before interpreting mission success.",
+                "Battery consumption is a simplified estimate, not a measured electrical result.",
+            ],
+        }
+        st.write(f"Assessment: {assessment['status']} • {assessment['total_events']} rule events")
+        pdf = generate_flight_report(
+            result["run_id"], result["scenario_name"], metrics, assessment
+        )
+        st.download_button(
+            "Download mission report (PDF)", data=pdf,
+            file_name=f'aerotwin_mission_{result["run_id"]}.pdf', mime="application/pdf"
+        )
 
     st.success(
         "Simulation results stored "

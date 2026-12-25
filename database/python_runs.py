@@ -6,7 +6,8 @@ import numpy as np
 from contextlib import closing
 
 from scipy.spatial.transform import Rotation
-from rotorpy.vehicles.crazyflie_params import quad_params
+from backend.coordinates import local_to_geographic
+from simulation.drone_models import get_physics_model
 
 from database.db import get_connection
 from database.schema import initialize_database
@@ -23,27 +24,12 @@ def prepare_telemetry(result, mission):
     raw = result["raw_results"]
 
     # Convert local coordinates to geographic coordinates
-    origin_lat = mission["waypoints"][0]["latitude"]
-    origin_lon = mission["waypoints"][0]["longitude"]
-
-    latitude_cos = math.cos(
-        math.radians(origin_lat)
+    geographic = local_to_geographic(
+        df[["x", "y", "altitude"]].to_numpy(),
+        mission["waypoints"][0]
     )
-
-    if abs(latitude_cos) < 1e-6:
-        raise ValueError("Unsupported polar coordinates")
-
-    df["latitude"] = (
-        origin_lat
-        + np.degrees(df["y"] / EARTH_RADIUS)
-    )
-
-    df["longitude"] = (
-        origin_lon
-        + np.degrees(
-            df["x"] / (EARTH_RADIUS * latitude_cos)
-        )
-    )
+    df["latitude"] = geographic[:, 0]
+    df["longitude"] = geographic[:, 1]
 
     # Convert quaternion to Euler angles
     quaternion = raw["state"]["q"]
@@ -96,13 +82,15 @@ def prepare_telemetry(result, mission):
 
     hover_endurance_seconds = 420.0
 
-    hover_speed = np.sqrt(
-        quad_params["mass"] * 9.81 /
-        (
-            quad_params["num_rotors"]
-            * quad_params["k_eta"]
+    if "hover_speed" in result:
+        hover_speed = float(result["hover_speed"])
+    else:
+        params = get_physics_model(
+            result.get("model_id", "crazyflie")
+        )["parameters"]
+        hover_speed = np.sqrt(
+            params["mass"] * 9.81 / (params["num_rotors"] * params["k_eta"])
         )
-    )
 
     normalized_power = np.mean(
         (np.abs(rotor_speeds) / hover_speed) ** 3,
@@ -163,7 +151,12 @@ def save_python_run(
 
     metrics.update({
         "simulation_backend": "RotorPy",
-        "physics_model": "Crazyflie quadrotor",
+        "physics_model": result.get("physics_model", "Crazyflie quadrotor"),
+        "model_id": result.get("model_id", "crazyflie"),
+        "terrain": result.get("terrain", "open_field"),
+        "exit_status": result.get("exit_status", "Unknown"),
+        "sim_rate": result.get("sim_rate", 100),
+        "obstacles": result.get("obstacles", []),
         "mission_completion": result["completion_rate"],
         "tracking_rmse": result["rmse"],
         "final_position_error": result["final_error"],
@@ -187,7 +180,8 @@ def save_python_run(
     run_name = (
         f'{scenario["name"]} | '
         f'{mission["name"]} | '
-        f'RotorPy | Wind {result["wind_speed"]} m/s | '
+        f'RotorPy | {result.get("physics_model", "Crazyflie")} | '
+        f'{result.get("terrain", "open_field")} | Wind {result["wind_speed"]} m/s | '
         'Estimated battery'
     )
 
@@ -333,3 +327,4 @@ def get_python_run(run_id, db_path=None):
             "mission": json.loads(row["mission_json"]),
             "telemetry": json.loads(row["telemetry_json"])
         }
+

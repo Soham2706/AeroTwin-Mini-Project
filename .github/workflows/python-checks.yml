@@ -2,9 +2,9 @@ name: AeroTwin CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase2-python-simulation, phase2-live-mission-control]
   pull_request:
-    branches: [main]
+    branches: [main, phase2-python-simulation, phase2-live-mission-control]
 
 jobs:
   test:
@@ -25,7 +25,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Check Python syntax
-        run: python -m compileall -q .
+        run: python -m compileall -q app.py analysis backend config database frontend intelligence reports simulation telemetry tests
 
       - name: Run automated tests
         run: python -m pytest tests -v

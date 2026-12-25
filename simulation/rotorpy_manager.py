@@ -4,6 +4,7 @@ import pandas as pd
 from rotorpy.environments import Environment
 from rotorpy.vehicles.multirotor import Multirotor
 from rotorpy.controllers.quadrotor_control import SE3Control
+from simulation.live_stream import LiveStatePublisher
 from rotorpy.wind.default_winds import ConstantWind
 
 from simulation.drone_models import get_physics_model
@@ -127,7 +128,8 @@ class RotorPyManager:
         sim_rate=100,
         tolerance=0.5,
         model_id="crazyflie",
-        terrain="open_field"
+        terrain="open_field",
+        on_frame=None
     ):
 
         # ==================================
@@ -287,6 +289,18 @@ class RotorPyManager:
         print("Mission duration:", duration, "seconds")
         print("Wind speed:", wind_speed, "m/s")
 
+        publisher = None
+        if on_frame is not None:
+            publisher = LiveStatePublisher(on_frame, duration, hover_speed=hover_speed)
+            original_update = controller.update
+
+            def live_update(t, state, flat_output):
+                control = original_update(t, state, flat_output)
+                publisher.publish(t, state, flat_output)
+                return control
+
+            controller.update = live_update
+
         result = environment.run(
             t_final=duration,
             terminate=False,
@@ -294,6 +308,16 @@ class RotorPyManager:
             animate_bool=False,
             verbose=True
         )
+
+        if publisher is not None and len(result["time"]):
+            final_state = {
+                key: result["state"][key][-1]
+                for key in ("x", "v", "q", "rotor_speeds")
+            }
+            publisher.publish(
+                result["time"][-1], final_state,
+                {"x": result["flat"]["x"][-1]}, force=True
+            )
 
         # ==================================
         # TELEMETRY EXTRACTION

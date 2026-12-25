@@ -55,3 +55,7 @@ desktop.ini
 # Generated scenario files
 data/scenarios/*.json
 !data/scenarios/test_mission.json
+
+
+# Named local virtual environments
+.venv-*/

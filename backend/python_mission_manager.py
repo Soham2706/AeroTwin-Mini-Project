@@ -104,7 +104,9 @@ class PythonMissionManager:
         wind_speed=0.0,
         mission_speed=0.5,
         model_id="crazyflie",
-        terrain="open_field"
+        terrain="open_field",
+        on_frame=None,
+        sim_rate=50
     ):
 
         # ==================================
@@ -259,10 +261,11 @@ class PythonMissionManager:
             waypoints=local_waypoints,
             wind_speed=wind_speed,
             mission_speed=mission_speed,
-            sim_rate=50,
+            sim_rate=sim_rate,
             tolerance=0.5,
             model_id=model_id,
-            terrain=terrain
+            terrain=terrain,
+            on_frame=on_frame
         )
 
         # ==================================
@@ -300,6 +303,8 @@ class PythonMissionManager:
             ),
 
             "planned_distance": mission_distance,
+
+            "sim_rate": sim_rate,
 
             "estimated_duration": float(
                 estimated_duration
