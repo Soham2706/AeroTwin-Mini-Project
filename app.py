@@ -20,7 +20,12 @@ from frontend.telemetry_dashboard import show_telemetry_dashboard
 from frontend.performance_dashboard import show_performance_dashboard
 from frontend.comparison_dashboard import show_comparison_dashboard
 from frontend.digital_twin_dashboard import render as show_digital_twin_dashboard
+from frontend.python_simulation import show_python_simulation
+from frontend.python_analysis import show_python_analysis
 
+# ==========================================
+# APPLICATION CONFIGURATION
+# ==========================================
 
 st.set_page_config(
     page_title=APP_NAME,
@@ -28,8 +33,15 @@ st.set_page_config(
     layout="wide"
 )
 
+# ==========================================
+# DATABASE INITIALIZATION
+# ==========================================
+
 initialize_database()
 
+# ==========================================
+# SESSION STATE
+# ==========================================
 
 if "drone_model" not in st.session_state:
     st.session_state["drone_model"] = DEFAULT_DRONE
@@ -37,6 +49,9 @@ if "drone_model" not in st.session_state:
 if "environment" not in st.session_state:
     st.session_state["environment"] = DEFAULT_ENVIRONMENT
 
+# ==========================================
+# APPLICATION HEADER
+# ==========================================
 
 st.title("🚁 AeroTwin")
 
@@ -44,20 +59,41 @@ st.caption(
     "Virtual Drone Testing and Intelligent Simulation Platform"
 )
 
+# ==========================================
+# APPLICATION MODULES
+# ==========================================
 
 PAGES = {
     "Dashboard": show_dashboard,
+
     "Drone Configuration": show_drone_configuration,
+
     "Environment Configuration": show_environment_configuration,
+
     "Scenario Management": show_scenario_management,
+
     "Mission Planner": show_mission_planner,
+
+    "Python Simulation": show_python_simulation,
+
+    "Python Analysis": show_python_analysis,
+
+    "Intelligent Flight Experiments": show_python_analysis,
+
     "Simulation Monitor": show_simulation_monitor,
+
     "Telemetry": show_telemetry_dashboard,
+
     "Performance Analysis": show_performance_dashboard,
+
     "Scenario Comparison": show_comparison_dashboard,
+
     "Digital Twin & Intelligence": show_digital_twin_dashboard
 }
 
+# ==========================================
+# SIDEBAR NAVIGATION
+# ==========================================
 
 st.sidebar.title("AeroTwin Navigation")
 
@@ -70,9 +106,15 @@ page = st.sidebar.radio(
     options=list(PAGES.keys())
 )
 
+# ==========================================
+# RENDER SELECTED PAGE
+# ==========================================
 
 PAGES[page]()
 
+# ==========================================
+# SIDEBAR SYSTEM STATUS
+# ==========================================
 
 st.sidebar.divider()
 
