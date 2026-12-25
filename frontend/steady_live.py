@@ -33,6 +33,8 @@ def make_payload(job, snapshot, tiles=True):
 
 
 def render_monitor(job, tiles=True):
+    origin = job.mission["waypoints"][0]
+    st.caption(f"Mission #{job.mission.get('id', '—')} · Start coordinate: {origin['latitude']:.7f}, {origin['longitude']:.7f}")
     initial = job.snapshot()
     polling = initial["state"] in ("running", "saving")
 

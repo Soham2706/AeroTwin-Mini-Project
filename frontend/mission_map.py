@@ -1,6 +1,9 @@
 """Interactive geographic route editor and live flight map.
 Map tiles are context, not a source of terrain physics."""
 import math
+from pathlib import Path
+import hashlib
+import json
 
 import numpy as np
 import pandas as pd
@@ -8,14 +11,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from backend.coordinates import local_to_geographic
+from backend.route_selection import point as _point, apply_clicks
+from streamlit.components.v1 import declare_component
 
-
-def _point(latitude, longitude, altitude):
-    return {
-        "latitude": float(latitude),
-        "longitude": float(longitude),
-        "altitude": float(altitude),
-    }
+_picker = declare_component("aerotwin_waypoints", path=str(Path(__file__).with_name("waypoint_widget")))
 
 
 def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
@@ -23,18 +22,16 @@ def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
     prefix = f"route_{scenario_id}"
     points_key = prefix + "_points"
     rev_key = prefix + "_revision"
-    clicked_key = prefix + "_last_click"
+    seen_key = prefix + "_seen_clicks"
     st.session_state.setdefault(points_key, [])
     st.session_state.setdefault(rev_key, 0)
+    st.session_state.setdefault(seen_key, set())
     map_epoch=prefix+"_map_epoch"
     st.session_state.setdefault(map_epoch,0)
 
     def save_points(points):
         st.session_state[points_key] = points
         st.session_state[rev_key] += 1
-        if not points:
-            st.session_state.pop(clicked_key,None)
-            st.session_state[map_epoch]+=1
         st.rerun()
 
     points = st.session_state[points_key]
@@ -47,19 +44,22 @@ def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
                 "Height for new waypoints (m)", min_value=0.1,
                 value=altitude, step=0.5, key=prefix + "_altitude"
             )
-        with st.expander("Map centre / exact coordinates"):
+        with st.expander("Change map location"):
             lat = st.number_input(
-                "Latitude", min_value=-85.0, max_value=85.0,
+                "Map centre latitude", min_value=-85.0, max_value=85.0,
                 value=15.8598, format="%.7f", key=prefix + "_lat",
             )
             lon = st.number_input(
-                "Longitude", min_value=-180.0, max_value=180.0,
+                "Map centre longitude", min_value=-180.0, max_value=180.0,
                 value=74.5072, format="%.7f", key=prefix + "_lon",
             )
-            zoom = st.slider("Initial map zoom", 2, 22, 19, key=prefix + "_zoom")
+            zoom = st.slider("Map zoom", 2, 22, 19, key=prefix + "_zoom")
             st.caption("Coordinates initially centre the map near Belagavi; no waypoints are preselected.")
-            if st.button("Add these coordinates", key=prefix + "_manual"):
-                candidate = _point(lat, lon, altitude)
+        with st.expander("Enter exact waypoint coordinates"):
+            manual_lat = st.number_input("Waypoint latitude", min_value=-85., max_value=85., value=None, format="%.7f", key=prefix+"_manual_lat")
+            manual_lon = st.number_input("Waypoint longitude", min_value=-180., max_value=180., value=None, format="%.7f", key=prefix+"_manual_lon")
+            if st.button("Add waypoint", disabled=manual_lat is None or manual_lon is None, key=prefix+"_manual"):
+                candidate = _point(manual_lat, manual_lon, altitude)
                 if not points or candidate != points[-1]:
                     save_points([*points, candidate])
         st.metric("Selected waypoints", len(points))
@@ -88,44 +88,14 @@ def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
     with left:
         st.markdown("#### Select waypoints on the map")
         st.caption("Click to append a waypoint. Zoom/pan to any location; the route is entirely user-defined.")
-        try:
-            import folium
-            from streamlit_folium import st_folium
-
-            picker = folium.Map(location=[lat, lon], zoom_start=zoom, tiles=None, max_zoom=22)
-            folium.TileLayer(
-                "OpenStreetMap", max_zoom=22, max_native_zoom=19,
-            ).add_to(picker)
-            group = folium.FeatureGroup(name="Selected route")
-            coordinates = [[p["latitude"], p["longitude"]] for p in points]
-            if len(coordinates) > 1:
-                folium.PolyLine(coordinates, color="#00b8a4", weight=4).add_to(group)
-            for index, p in enumerate(points, 1):
-                folium.CircleMarker(
-                    [p["latitude"], p["longitude"]], radius=9,
-                    color="#0b4251", fill=True, fill_color="#33d7b0",
-                    fill_opacity=1,
-                    tooltip=f"WP {index}: {p['altitude']:.1f} m",
-                ).add_to(group)
-
-            event = st_folium(
-                picker, feature_group_to_add=group,
-                key=f"{prefix}_map_{st.session_state[map_epoch]}", use_container_width=True, height=435,
-                returned_objects=["last_clicked"],
-            ) or {}
-            clicked = event.get("last_clicked")
-            if clicked:
-                signature = (
-                    round(float(clicked["lat"]), 9),
-                    round(float(clicked["lng"]), 9),
-                )
-                if signature != st.session_state.get(clicked_key):
-                    st.session_state[clicked_key] = signature
-                    candidate = _point(*signature, altitude)
-                    if not points or candidate != points[-1]:
-                        save_points([*points, candidate])
-        except ImportError:
-            st.info("Map click selection needs folium and streamlit-folium. Exact coordinate entry remains available.")
+        event = _picker(payload={
+            "points": points, "altitude": altitude,
+            "view": [lat, lon, zoom], "ack": sorted(st.session_state[seen_key]),
+        }, key=f"{prefix}_map_{st.session_state[map_epoch]}", default=None)
+        updated, seen = apply_clicks(points, st.session_state[seen_key], event)
+        st.session_state[seen_key] = seen
+        if updated != points:
+            save_points(updated)
 
     # The editor is deliberately applied explicitly: editing an input must not
     # silently overwrite a map click or a previously saved mission.
@@ -145,9 +115,12 @@ def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
             if edited.isna().any().any():
                 st.error("Complete or delete incomplete waypoint rows.")
             else:
-                updated = [_point(r.latitude, r.longitude, r.altitude) for r in edited.itertuples()]
-                if updated != points:
-                    save_points(updated)
+                try:
+                    updated = [_point(r.latitude, r.longitude, r.altitude) for r in edited.itertuples()]
+                    if updated != points:
+                        save_points(updated)
+                except ValueError as exc:
+                    st.error(str(exc))
         st.caption("Apply edits before saving. The route begins at the first selected waypoint.")
     return points
 
@@ -180,10 +153,10 @@ def flight_map(waypoints, trail=None, live=False, tiles=True):
         ))
     fig.update_layout(
         template="plotly_dark", height=405,
-        map=dict(style="carto-darkmatter" if tiles else "white-bg",
+        map=dict(style="open-street-map" if tiles else "white-bg",
                  center=dict(lat=float(np.mean(lat)), lon=float(np.mean(lon))), zoom=zoom),
         margin=dict(l=0, r=0, t=5, b=0),
         legend=dict(orientation="h", y=0.01, bgcolor="rgba(12,22,35,.8)"),
-        uirevision="flight-map",
+        uirevision=hashlib.sha256(json.dumps(list(zip(lat, lon))).encode()).hexdigest(),
     )
     return fig

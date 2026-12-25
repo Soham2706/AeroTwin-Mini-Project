@@ -1,0 +1,28 @@
+/* Browser component protocol with mocked Leaflet; no tile server required. */
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const js=fs.readFileSync('frontend/waypoint_widget/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+let messages=[],handler,script,clicked,created=0,views=0,drawn=[],bounds;
+const els=Object.fromEntries(['count','note','fit','map'].map(id=>[id,{textContent:'',disabled:false}]));
+const parent={postMessage:m=>messages.push(m)};
+const window={parent,L:{},addEventListener:(_,f)=>handler=f};
+const document={getElementById:id=>els[id],body:{getBoundingClientRect:()=>({height:480})},createElement:()=>({}),head:{appendChild:s=>script=s}};
+const map={on:(type,f)=>{assert.equal(type,'click');clicked=f},setView:()=>views++,fitBounds:b=>bounds=b,invalidateSize:()=>{}};
+const L={map:()=>{created++;return map},tileLayer:()=>({addTo(){return this},on(){return this}}),layerGroup:()=>({addTo(){return this},clearLayers(){drawn=[]}}),polyline:()=>({addTo(){return this},setLatLngs(){}}),marker:p=>({addTo(){drawn.push(p);return this}}),divIcon:v=>v,latLngBounds:p=>({positions:p,pad(){return this}})};
+vm.runInNewContext(js,{window,document,L,ResizeObserver:class{observe(){}},Date,Math,Number,Set});
+const payload={points:[],ack:[],altitude:3,view:[15.8598,74.5072,19]};
+const render=()=>handler({source:parent,data:{type:'streamlit:render',args:{payload}}});
+render();script.onload();assert.equal(created,1);assert.equal(views,1);assert.equal(drawn.length,0);
+clicked({latlng:{lat:12.9716001,lng:77.5946001}});
+clicked({latlng:{lat:12.9716408,lng:77.5946019}});
+const event=messages.filter(m=>m.type==='streamlit:setComponentValue').at(-1);
+assert.equal(event.dataType,'json');assert.equal(event.value.clicks.length,2);assert.equal(drawn.length,2);
+assert.equal(els.count.textContent,'2 waypoints selected');
+assert.equal(event.value.clicks[0].latitude,12.9716001);assert(Math.abs(event.value.clicks[0].longitude-77.5946001)<1e-10);
+assert.equal(event.value.clicks[0].altitude,3);
+payload.points=event.value.clicks.map(({id,...p})=>p);payload.ack=event.value.clicks.map(p=>p.id);render();
+assert.equal(drawn.length,2);assert.equal(created,1);assert.equal(views,1);
+els.fit.onclick();assert.equal(bounds.positions.length,2);assert.equal(bounds.positions[0][0],12.9716001);
+payload.points=[];render();assert.equal(drawn.length,0);assert.equal(views,1);
+clicked({latlng:{lat:12.9716001,lng:77.5946001}});
+const after=messages.filter(m=>m.type==='streamlit:setComponentValue').at(-1);assert.equal(after.value.clicks.length,1);assert.notEqual(after.value.clicks[0].id,event.value.clicks[0].id);
+console.log('Waypoint selection, acknowledgements, empty route and persistent view passed (stub DOM).');

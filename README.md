@@ -325,3 +325,23 @@ SITL/Webots implementation or real-world flight validation.
 Run: `python -m pytest -q` and `node tests/test_live_widget.js` (optional
 Node test for the update protocol). The browser visual and target Windows
 environment still require a live smoke test.
+
+### Map selection and mission identity
+
+The map starts with zero selected waypoints. Belagavi is only the initial
+map viewport, not an inserted coordinate. Pan/zoom or change the map centre
+to any location, click to add numbered waypoints, and use Fit selected route
+to focus the map. Exact waypoint inputs start blank. Browser click batches
+are acknowledged by ID so reruns do not replay or drop rapid clicks.
+
+Save route and open flight control selects that exact saved mission. A
+finished previous flight is retired from the live workspace (its saved
+results remain in SQLite). If a flight is running, it is allowed to finish
+before the newly selected mission is offered. The selector, preview and live
+monitor show the saved mission ID and starting coordinate; their maps use
+OpenStreetMap and the same saved route. Geographic position is derived from
+the first saved waypoint, not a separate default city.
+
+Run `node tests/test_waypoint_widget.js` to check the browser event protocol
+without network tiles. The map still needs internet for imagery and Leaflet;
+manual coordinates and the local simulation remain available offline.

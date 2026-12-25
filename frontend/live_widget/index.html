@@ -24,6 +24,7 @@ const send=(type,extra={})=>window.parent.postMessage({isStreamlitMessage:true,t
 const height=()=>send("streamlit:setFrameHeight",{height:Math.ceil(document.body.getBoundingClientRect().height)+4});
 function setupMap(){
  if(!leafletReady||!data||!data.tiles)return false;
+ const wasHidden=mapEl.hidden;
  mapEl.hidden=false;local.hidden=true;
  if(!map){
    map=L.map(mapEl,{zoomControl:true,maxZoom:22,preferCanvas:true});
@@ -46,7 +47,7 @@ function setupMap(){
  actual.setLatLngs(data.geo_trail);
  if(data.geo_position){marker.setLatLng(data.geo_position);if(!map.hasLayer(marker))marker.addTo(map);}
  else if(map.hasLayer(marker))map.removeLayer(marker);
- map.invalidateSize({pan:false});
+ if(wasHidden)map.invalidateSize({pan:false});
  return true;
 }
 function size(canvas){
@@ -91,7 +92,7 @@ function render(){
  if(!setupMap()){mapEl.hidden=true;local.hidden=false;renderCanvas(local,false)}
  renderCanvas(scene,true);
  document.getElementById("time").textContent=data.timestamp.toFixed(1)+" s";
- document.getElementById("gps").textContent=data.geo_position?data.geo_position.map(n=>n.toFixed(5)).join(", "):"Awaiting simulation";
+ document.getElementById("gps").textContent=data.geo_position?data.geo_position.map(n=>n.toFixed(7)).join(", "):"Start: "+data.geo_route[0].map(n=>n.toFixed(7)).join(", ");
  height();
 }
 window.addEventListener("message",e=>{if(e.source!==window.parent||e.data?.type!=="streamlit:render")return;data=e.data.args.payload;render()});

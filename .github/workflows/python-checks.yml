@@ -32,3 +32,6 @@ jobs:
 
       - name: Check persistent live widget protocol
         run: node tests/test_live_widget.js
+
+      - name: Check waypoint selection protocol
+        run: node tests/test_waypoint_widget.js

@@ -46,3 +46,21 @@ class LiveMissionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_live_map_uses_saved_route_origin_for_each_city():
+    from backend.flight_job import FlightJob
+    from frontend.steady_live import make_payload
+    from backend.python_mission_manager import geographic_to_local
+
+    for lat, lon in [(15.86, 74.5), (12.9716, 77.5946)]:
+        waypoints = [{"latitude": lat, "longitude": lon, "altitude": 1.},
+                     {"latitude": lat + .00004, "longitude": lon + .00003, "altitude": 1.}]
+        job = FlightJob({}, {"id": 1, "waypoints": waypoints}, {"terrain": "open_field"})
+        local = geographic_to_local(waypoints)
+        snapshot = {"trail": local.tolist(), "latest": {"position": local[-1], "quaternion": np.array([0,0,0,1]), "timestamp": 10.}}
+        payload = make_payload(job, snapshot)
+        expected = [[p["latitude"], p["longitude"]] for p in waypoints]
+        np.testing.assert_allclose(payload["geo_route"], expected, rtol=0, atol=1e-10)
+        np.testing.assert_allclose(payload["geo_trail"], expected, rtol=0, atol=1e-10)
+        np.testing.assert_allclose(payload["geo_position"], expected[-1], rtol=0, atol=1e-10)

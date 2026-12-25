@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from backend.flight_job import FlightJob
+from backend.route_selection import open_mission, retire_previous_job
 from backend.mission_profiles import PROFILES, build_profile
 from simulation.weather import WEATHER, LIGHTING
 from backend.mission_manager import validate_mission, estimate_mission, create_mission
@@ -142,12 +143,12 @@ def plan():
                     scenario["name"]+=datetime.now().strftime(" · %Y%m%d-%H%M%S-%f")
                 scenario_id=save_scenario(scenario)
                 mission_id=create_mission(scenario_id,scenario,name.strip(),points)
-                st.session_state["preferred_mission"]=mission_id
+                open_mission(st.session_state, mission_id)
                 # Clear the draft after a successful save, not the stored mission.
                 st.session_state["route_new_plan_points"]=[]
                 st.session_state["route_new_plan_revision"]=st.session_state.get("route_new_plan_revision",0)+1
                 st.session_state["route_new_plan_map_epoch"]=st.session_state.get("route_new_plan_map_epoch",0)+1
-                st.session_state.pop("route_new_plan_last_click",None)
+                st.session_state.pop("route_new_plan_seen_clicks",None)
                 go("Fly")
                 st.rerun()
             except Exception as exc: st.error(f"Could not save mission: {exc}")
@@ -157,16 +158,18 @@ def plan():
         for scenario, mission in existing:
             st.write(f'{mission["name"]} · {len(mission["waypoints"])} waypoints')
             if st.button("Open",key=f"open_saved_{mission['id']}"):
-                st.session_state["preferred_mission"]=mission["id"];go("Fly");st.rerun()
+                open_mission(st.session_state, mission["id"]);st.rerun()
 
 
 def fly():
     st.title("Live flight")
-    job=st.session_state.get("flight_job")
+    job=retire_previous_job(st.session_state)
     if job is not None:
         status=job.snapshot()["state"]
         if status in ("running","saving"):
             st.caption(f'Flying: {job.mission["name"]}')
+            if st.session_state.get("preferred_mission") != job.mission.get("id"):
+                st.info("Your newly selected mission is queued for selection after this flight finishes.")
             render_monitor(job, st.session_state.get("flight_tiles", True))
             return
         if status in ("finished","error"):
@@ -186,9 +189,18 @@ def fly():
         return
     ids=list(missions)
     desired=st.session_state.get("preferred_mission")
-    # Unique widget key per preferred mission so opening a saved route selects it.
-    mid=st.selectbox("Choose a saved mission",ids,index=ids.index(desired) if desired in ids else 0,
-        format_func=lambda k: missions[k][1]["name"],key=f"fly_selection_{desired}")
+    def mission_label(mid):
+        mission = missions[mid][1]
+        origin = mission["waypoints"][0] if mission["waypoints"] else None
+        location = f" · {origin['latitude']:.5f}, {origin['longitude']:.5f}" if origin else ""
+        return f"{mission['name']} · #{mid}{location}"
+    mid=st.selectbox("Choose a saved mission",ids,index=ids.index(desired) if desired in ids else None,
+        format_func=mission_label,key=f"fly_selection_{st.session_state.get('mission_selection_epoch',0)}",
+        placeholder="Select the route you want to fly")
+    if mid is None:
+        st.info("Choose a saved mission or plan a new route.")
+        st.button("Plan a mission",on_click=go,args=("Plan",))
+        return
     record,mission=missions[mid];scenario=record["configuration"]
     if scenario.get("drone_model","quadcopter")!="quadcopter":
         st.warning("This saved route uses a legacy aircraft category. Create a quadcopter mission to run the Python simulator.")
@@ -208,6 +220,10 @@ def fly():
         lighting=_pick(LIGHTING,lighting,"Lighting",f"fly_lighting_{mid}")
         rate=st.selectbox("Physics updates per second",[50,100],key=f"fly_rate_{mid}")
         tiles=st.checkbox("Online geographic map",True,key=f"fly_tiles_{mid}")
+    if len(mission["waypoints"]) < 2:
+        st.error("This saved mission does not have two waypoints. Plan a new route.");return
+    origin=mission["waypoints"][0]
+    st.caption(f"Mission #{mid} · Start coordinate: {origin['latitude']:.7f}, {origin['longitude']:.7f}")
     local=geographic_to_local(mission["waypoints"])
     distance=float(np.linalg.norm(np.diff(local,axis=0),axis=1).sum())
     duration=distance/speed+2
@@ -218,6 +234,7 @@ def fly():
     if duration>60: st.warning("Long routes may take several minutes to calculate.")
     if st.button("Start simulation",type="primary",disabled=duration>MAX_SIMULATION_DURATION):
         options={"model_id":model,"terrain":terrain,"wind_speed":wind,"mission_speed":speed,"sim_rate":rate,"weather":weather,"lighting":lighting}
+        st.session_state["preferred_mission"]=mid
         job=FlightJob(scenario,mission,options);st.session_state["flight_job"]=job
         st.session_state["flight_tiles"]=tiles
         job.start();st.rerun()
@@ -283,6 +300,6 @@ def results():
         counts=dict(Counter(e["code"] for e in events))
         if counts: st.dataframe([{"Alert":k,"Count":v} for k,v in counts.items()],hide_index=True,use_container_width=True)
         else: st.success("No configured rules triggered.")
-        report=generate_flight_report(selected,run["scenario_name"],metrics,{"status":status,"method":"Simulated telemetry rule assessment","critical_events":summary["critical_events"],"warning_events":summary["warning_events"],"total_events":len(events),"event_counts":counts,"recommendations":["Review mission accuracy and flight alerts. Battery consumption is estimated."]})
+        report=generate_flight_report(selected,run["scenario_name"],metrics,{"status":status,"method":"Simulated telemetry rule assessment","critical_events":summary["critical_events"],"warning_events":summary["warning_events"],"total_events":len(events),"event_counts":counts,"recommendations":["Review mission accuracy and flight alerts. Battery consumption is estimated."]}, planned_path=geographic_to_local(route), actual_path=path[idx])
         st.download_button("Download flight report (PDF)",report,f"flight_{selected}.pdf","application/pdf",type="primary")
         st.caption("These results describe a virtual flight, not a real aircraft or safety certification.")

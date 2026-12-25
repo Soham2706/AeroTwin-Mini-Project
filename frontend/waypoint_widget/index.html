@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px system-ui,sans-serif;color:#c4d3dc;background:transparent}.panel{border:1px solid #263b4e;border-radius:12px;overflow:hidden;background:#101e2d}.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;min-height:42px;flex-wrap:wrap}#map{height:410px;background:#192f3b;cursor:crosshair}.leaflet-container{cursor:crosshair!important}.wp{width:24px;height:24px;border:2px solid #fbbf24;border-radius:50%;background:#19272c;color:#ffdc80;display:grid;place-items:center;font:bold 12px system-ui}.leaflet-control-attribution{font-size:9px}button{font:inherit;color:#d9e7ed;background:#233a4b;border:1px solid #466278;border-radius:6px;padding:5px 9px;cursor:pointer}button:disabled{opacity:.5;cursor:default}#note{padding:6px 12px;font-size:11px;color:#9db1be;min-height:27px}
+</style></head><body><div class="panel"><div class="bar"><strong id="count">0 waypoints selected</strong><button id="fit" disabled>Fit selected route</button></div><div id="map" aria-label="Click map to select waypoints"></div><div id="note">Click empty map space to add a numbered waypoint. Drag to pan; use + / − to zoom.</div></div>
+<script>
+"use strict";
+let data=null,map=null,group=null,line=null,libReady=false,viewKey=null,drawKey=null,pending=[];
+const nonce=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);let seq=0;
+const count=document.getElementById("count"),note=document.getElementById("note"),fit=document.getElementById("fit");
+const send=(type,extra={})=>window.parent.postMessage({isStreamlitMessage:true,type,...extra},"*");
+const height=()=>send("streamlit:setFrameHeight",{height:Math.ceil(document.body.getBoundingClientRect().height)+4});
+function points(){return [...data.points,...pending]}
+function draw(){
+ if(!data)return;
+ const route=points(),n=route.length;
+ count.textContent=n+" waypoint"+(n===1?"":"s")+" selected";fit.disabled=!n||!map;
+ if(!map)return;
+ const key=JSON.stringify(route.map(p=>[p.latitude,p.longitude,p.altitude]));
+ if(key===drawKey)return;drawKey=key;
+ group.clearLayers();line.setLatLngs(route.map(p=>[p.latitude,p.longitude]));
+ route.forEach((p,i)=>L.marker([p.latitude,p.longitude],{interactive:false,keyboard:false,icon:L.divIcon({className:"",html:'<div class="wp">'+(i+1)+'</div>',iconSize:[24,24],iconAnchor:[12,12]})}).addTo(group));
+}
+function onClick(e){
+ if(!data)return;
+ const latitude=e.latlng.lat,longitude=((e.latlng.lng+180)%360+360)%360-180;
+ if(!Number.isFinite(latitude)||Math.abs(latitude)>85||!Number.isFinite(longitude))return;
+ const click={id:nonce+"-"+(++seq),latitude,longitude,altitude:data.altitude};
+ pending.push(click);draw();
+ send("streamlit:setComponentValue",{value:{clicks:pending.slice()},dataType:"json"});
+}
+function render(){
+ if(!data)return;
+ const ack=new Set(data.ack);pending=pending.filter(p=>!ack.has(p.id));
+ if(libReady){
+   const newMap=!map;
+   if(newMap){
+     map=L.map("map",{maxZoom:22,zoomControl:true,doubleClickZoom:false,worldCopyJump:true});
+     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:22,maxNativeZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(map).on("tileerror",()=>{note.textContent="Map imagery unavailable. Exact coordinate entry is also available.";height()});
+     group=L.layerGroup().addTo(map);line=L.polyline([], {color:"#fbbf24",weight:3,interactive:false}).addTo(map);
+     map.on("click",onClick);
+   }
+   const next=JSON.stringify(data.view);
+   if(viewKey!==next){
+     if(newMap&&points().length)map.fitBounds(L.latLngBounds(points().map(p=>[p.latitude,p.longitude])).pad(.3),{maxZoom:21,animate:false});
+     else map.setView(data.view.slice(0,2),data.view[2],{animate:false});
+     viewKey=next;
+   }
+ }
+ draw();height();
+}
+fit.onclick=()=>{if(map&&data&&points().length)map.fitBounds(L.latLngBounds(points().map(p=>[p.latitude,p.longitude])).pad(.3),{maxZoom:21,animate:false})};
+window.addEventListener("message",e=>{if(e.source!==window.parent||e.data?.type!=="streamlit:render")return;data=e.data.args.payload;render()});
+const lib=document.createElement("script");lib.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";lib.crossOrigin="anonymous";
+lib.onload=()=>{libReady=!!window.L;render()};lib.onerror=()=>{note.textContent="Interactive map unavailable. Use exact coordinate entry beside the map.";height()};document.head.appendChild(lib);
+new ResizeObserver(()=>{if(map)map.invalidateSize({pan:false});height()}).observe(document.body);
+send("streamlit:componentReady",{apiVersion:1});height();
+</script></body></html>
