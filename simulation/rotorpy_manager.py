@@ -5,6 +5,7 @@ from rotorpy.environments import Environment
 from rotorpy.vehicles.multirotor import Multirotor
 from rotorpy.controllers.quadrotor_control import SE3Control
 from simulation.live_stream import LiveStatePublisher
+from simulation.weather import WeatherWind, WEATHER, LIGHTING
 from rotorpy.wind.default_winds import ConstantWind
 
 from simulation.drone_models import get_physics_model
@@ -129,7 +130,9 @@ class RotorPyManager:
         tolerance=0.5,
         model_id="crazyflie",
         terrain="open_field",
-        on_frame=None
+        on_frame=None,
+        weather="clear",
+        lighting="day"
     ):
 
         # ==================================
@@ -255,11 +258,9 @@ class RotorPyManager:
         # ENVIRONMENT CONFIGURATION
         # ==================================
 
-        wind = ConstantWind(
-            wx=wind_speed,
-            wy=0.0,
-            wz=0.0
-        )
+        if weather not in WEATHER or lighting not in LIGHTING:
+            raise ValueError("Unsupported weather or lighting")
+        wind = ConstantWind(wx=wind_speed, wy=0., wz=0.) if weather == "clear" else WeatherWind(wind_speed, weather)
 
         world, obstacles = build_world(
             waypoints,
@@ -515,6 +516,8 @@ class RotorPyManager:
             "model_id": model_id,
 
             "terrain": terrain,
+            "weather": weather,
+            "lighting": lighting,
 
             "obstacles": obstacles,
 

@@ -1,143 +1,72 @@
-
 import streamlit as st
-
 from database.schema import initialize_database
-
-from config.settings import (
-    APP_NAME,
-    APP_VERSION,
-    DEFAULT_DRONE,
-    DEFAULT_ENVIRONMENT
-)
-
-from frontend.dashboard import show_dashboard
-from frontend.drone_configuration import show_drone_configuration
-from frontend.environment_configuration import show_environment_configuration
-from frontend.scenario_management import show_scenario_management
-from frontend.mission_planner import show_mission_planner
-from frontend.simulation_monitor import show_simulation_monitor
-from frontend.telemetry_dashboard import show_telemetry_dashboard
-from frontend.performance_dashboard import show_performance_dashboard
-from frontend.comparison_dashboard import show_comparison_dashboard
-from frontend.digital_twin_dashboard import render as show_digital_twin_dashboard
-from frontend.python_simulation import show_python_simulation
+from frontend.workspace import go, home, plan, fly, results
 from frontend.python_analysis import show_python_analysis
 
-# ==========================================
-# APPLICATION CONFIGURATION
-# ==========================================
-
-st.set_page_config(
-    page_title=APP_NAME,
-    page_icon="🚁",
-    layout="wide"
-)
-
-# ==========================================
-# DATABASE INITIALIZATION
-# ==========================================
-
+st.set_page_config(page_title="AeroTwin", page_icon="✈", layout="wide", initial_sidebar_state="collapsed")
 initialize_database()
+st.session_state.setdefault("workspace_page", "Home")
 
-# ==========================================
-# SESSION STATE
-# ==========================================
+st.markdown("""
+<style>
+.block-container{padding-top:2rem;max-width:1250px}
+[data-testid="stMetric"]{border:1px solid #273c50;border-radius:12px;padding:14px;background:#101c2a}
+[data-testid="stMetricLabel"]{color:#9db2c4}
+.hero{padding:3rem 2.3rem;border:1px solid #263b4e;border-radius:15px;
+background:radial-gradient(ellipse at 90% 35%,#1d4955 0%,#101f30 35%,#0c1725 74%);
+margin:1.1rem 0 1.5rem}
+.hero h1{font-size:clamp(2.5rem,5vw,4.8rem);line-height:.99;font-weight:750;letter-spacing:-.05em;margin:.65rem 0 1.1rem}
+.hero p{max-width:540px;font-size:1.05rem;line-height:1.6;color:#b9cbd7}
+.eyebrow{color:#6ae5d3;font-size:.73rem;letter-spacing:.19em;font-weight:700}
+div[data-testid="stButton"] button{border-radius:8px}
+</style>
+""",unsafe_allow_html=True)
 
-if "drone_model" not in st.session_state:
-    st.session_state["drone_model"] = DEFAULT_DRONE
+brand, menu = st.columns([1,5], vertical_alignment="center")
+with brand:
+    st.markdown("### AeroTwin")
+with menu:
+    labels={"Home":"Home","Plan":"Plan mission","Fly":"Live flight","Results":"Results","Advanced":"Advanced"}
+    nav=st.columns([1,1.25,1.2,1,1.1])
+    for col,(key,label) in zip(nav,labels.items()):
+        with col:
+            st.button(label, key="nav_"+key, use_container_width=True,
+                      type="primary" if st.session_state["workspace_page"]==key else "secondary",
+                      on_click=go,args=(key,))
 
-if "environment" not in st.session_state:
-    st.session_state["environment"] = DEFAULT_ENVIRONMENT
+page=st.session_state["workspace_page"]
+job=st.session_state.get("flight_job")
+if job and page!="Fly" and job.snapshot()["state"] in ("running","saving"):
+    st.info("A virtual flight is still running. Open Live flight to monitor it.")
+st.divider()
 
-# ==========================================
-# APPLICATION HEADER
-# ==========================================
+def advanced():
+    st.title("Advanced tools")
+    st.caption("Optional tools for repeated experiments, detailed diagnostics and the original MVP. You do not need these to run a normal mission.")
+    tools=st.selectbox("Choose a tool",["Compare runs and test anomaly detection","Legacy scenario settings","Legacy drone settings","Legacy environment settings","Legacy simulation monitor (external autopilot)","Legacy telemetry","Legacy performance","Legacy scenario comparison","Digital twin replay","Legacy dashboard"])
+    if tools=="Compare runs and test anomaly detection":
+        show_python_analysis()
+    else:
+        if tools=="Legacy scenario settings":
+            from frontend.scenario_management import show_scenario_management as call
+        elif tools=="Legacy drone settings":
+            from frontend.drone_configuration import show_drone_configuration as call
+        elif tools=="Legacy environment settings":
+            from frontend.environment_configuration import show_environment_configuration as call
+        elif tools=="Legacy simulation monitor (external autopilot)":
+            from frontend.simulation_monitor import show_simulation_monitor as call
+        elif tools=="Legacy telemetry":
+            from frontend.telemetry_dashboard import show_telemetry_dashboard as call
+        elif tools=="Legacy performance":
+            from frontend.performance_dashboard import show_performance_dashboard as call
+        elif tools=="Legacy scenario comparison":
+            from frontend.comparison_dashboard import show_comparison_dashboard as call
+        elif tools=="Digital twin replay":
+            from frontend.digital_twin_dashboard import render as call
+        else:
+            from frontend.dashboard import show_dashboard as call
+        st.session_state.setdefault("drone_model","quadcopter")
+        st.session_state.setdefault("environment","open_field")
+        call()
 
-st.markdown(
-    """<div style="border:1px solid #29465c;border-radius:16px;padding:20px 24px;
-    background:linear-gradient(110deg,#13283a,#0c1726);margin-bottom:12px">
-    <div style="font-size:12px;letter-spacing:3px;color:#33D7B0">AEROTWIN / UAV SIMULATION</div>
-    <div style="font-size:34px;font-weight:700;color:#E4EDF5">Mission Operations Platform</div>
-    </div>""",
-    unsafe_allow_html=True
-)
-
-st.caption(
-    "Virtual Drone Testing and Intelligent Simulation Platform"
-)
-
-# ==========================================
-# APPLICATION MODULES
-# ==========================================
-
-PAGES = {
-    "Dashboard": show_dashboard,
-
-    "Drone Configuration": show_drone_configuration,
-
-    "Environment Configuration": show_environment_configuration,
-
-    "Scenario Management": show_scenario_management,
-
-    "Mission Planner": show_mission_planner,
-
-    "Mission Control · Live": show_python_simulation,
-
-    "Intelligent Flight Experiments": show_python_analysis,
-
-    "Simulation Monitor": show_simulation_monitor,
-
-    "Telemetry": show_telemetry_dashboard,
-
-    "Performance Analysis": show_performance_dashboard,
-
-    "Scenario Comparison": show_comparison_dashboard,
-
-    "Digital Twin & Intelligence": show_digital_twin_dashboard
-}
-
-# ==========================================
-# SIDEBAR NAVIGATION
-# ==========================================
-
-st.sidebar.title("AeroTwin")
-st.sidebar.caption("SIMULATION / MISSION OPERATIONS")
-
-st.sidebar.caption(
-    f"Version {APP_VERSION} | Prototype"
-)
-
-page = st.sidebar.radio(
-    "Select Module",
-    options=list(PAGES.keys())
-)
-
-# ==========================================
-# RENDER SELECTED PAGE
-# ==========================================
-
-PAGES[page]()
-
-# ==========================================
-# SIDEBAR SYSTEM STATUS
-# ==========================================
-
-st.sidebar.divider()
-
-st.sidebar.success("Database Connected")
-
-st.sidebar.write(
-    "Selected Drone:",
-    st.session_state["drone_model"]
-)
-
-st.sidebar.write(
-    "Environment:",
-    st.session_state["environment"]
-)
-
-st.sidebar.divider()
-
-st.sidebar.caption(
-    "AeroTwin | Intelligent UAV Simulation"
-)
+{"Home":home,"Plan":plan,"Fly":fly,"Results":results,"Advanced":advanced}[page]()

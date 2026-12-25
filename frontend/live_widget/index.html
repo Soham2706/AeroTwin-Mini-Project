@@ -1,0 +1,102 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box} html,body{margin:0;background:transparent;color:#e6edf6;font:14px system-ui,sans-serif}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:10px}
+.panel{overflow:hidden;position:relative;border:1px solid #263b4e;border-radius:12px;background:#101e2d}
+.label{height:35px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#c4d3dc;font-size:12px;letter-spacing:.04em}
+.stage{height:355px;position:relative;background:#122633;overflow:hidden} #map,canvas{width:100%;height:100%;display:block}#map{position:absolute;inset:0}#local{position:absolute;inset:0}
+#mapNote{font-size:11px;color:#98acbc;padding:5px 12px;min-height:24px}
+.dot{width:22px;height:22px;border:2px solid #e1fff9;border-radius:50%;background:#0eb8a4;box-shadow:0 0 0 6px #33d7b03b}
+.wp{width:22px;height:22px;border:1px solid #ffdb7a;border-radius:50%;background:#19272c;color:#ffdc80;display:grid;place-items:center;font:bold 11px system-ui}
+[hidden]{display:none!important}.leaflet-container{background:#172932}.leaflet-control-attribution{font-size:9px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.stage{height:300px}}
+</style></head><body>
+<div class="grid">
+ <div class="panel"><div class="label"><span>FLIGHT MAP</span><span id="gps">Waiting for position</span></div><div class="stage"><canvas id="local"></canvas><div id="map" hidden></div></div><div id="mapNote">Planned route (amber) · Actual flight (mint)</div></div>
+ <div class="panel"><div class="label"><span>3D FLIGHT VIEW</span><span id="time">0.0 s</span></div><div class="stage"><canvas id="scene"></canvas></div><div class="label">Schematic view · actual simulated position and attitude</div></div>
+</div>
+<script>
+"use strict";
+let data=null, leafletReady=false, map=null, group=null, planned=null, actual=null, marker=null, routeKey=null, boundsKey=null;
+const local=document.getElementById("local"), scene=document.getElementById("scene"), mapEl=document.getElementById("map"), note=document.getElementById("mapNote");
+const send=(type,extra={})=>window.parent.postMessage({isStreamlitMessage:true,type,...extra},"*");
+const height=()=>send("streamlit:setFrameHeight",{height:Math.ceil(document.body.getBoundingClientRect().height)+4});
+function setupMap(){
+ if(!leafletReady||!data||!data.tiles)return false;
+ mapEl.hidden=false;local.hidden=true;
+ if(!map){
+   map=L.map(mapEl,{zoomControl:true,maxZoom:22,preferCanvas:true});
+   const tiles=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:22,maxNativeZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+   tiles.on("tileerror",()=>{note.textContent="Map imagery unavailable; waypoint and vehicle layers remain active."});
+   group=L.layerGroup().addTo(map);
+   planned=L.polyline([], {color:"#fbbf24",weight:3,dashArray:"7 6"}).addTo(map);
+   actual=L.polyline([], {color:"#33d7b0",weight:4}).addTo(map);
+   marker=L.marker([0,0], {icon:L.divIcon({className:"",html:'<div class="dot"></div>',iconSize:[22,22],iconAnchor:[11,11]})});
+ }
+ if(routeKey!==data.route_key){
+   group.clearLayers();
+   planned.setLatLngs(data.geo_route);
+   data.geo_route.forEach((p,i)=>L.marker(p,{icon:L.divIcon({className:"",html:'<div class="wp">'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(group));
+   routeKey=data.route_key;
+ }
+ if(boundsKey!==data.route_key){
+   map.fitBounds(L.latLngBounds(data.geo_route).pad(.30),{maxZoom:21,animate:false});boundsKey=data.route_key;
+ }
+ actual.setLatLngs(data.geo_trail);
+ if(data.geo_position){marker.setLatLng(data.geo_position);if(!map.hasLayer(marker))marker.addTo(map);}
+ else if(map.hasLayer(marker))map.removeLayer(marker);
+ map.invalidateSize({pan:false});
+ return true;
+}
+function size(canvas){
+ const r=canvas.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
+ const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ const c=canvas.getContext("2d");c.setTransform(d,0,0,d,0,0);return [c,r.width,r.height]
+}
+function line(c,pts,color,width=2,dash=[]){
+ if(!pts.length)return;c.beginPath();c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.stroke();c.setLineDash([]);
+}
+function quat(q,p){
+ if(!q)return p;const [x,y,z,w]=q,[a,b,c]=p;const tx=2*(y*c-z*b),ty=2*(z*a-x*c),tz=2*(x*b-y*a);
+ return [a+w*tx+y*tz-z*ty,b+w*ty+z*tx-x*tz,c+w*tz+x*ty-y*tx];
+}
+function renderCanvas(canvas,is3d){
+ if(!data)return;const [c,w,h]=size(canvas);if(w<5||h<5)return;
+ c.fillStyle=data.lighting==="night"?"#081019":"#193344";c.fillRect(0,0,w,h);
+ const route=data.local_route,trail=data.local_trail;
+ const bounds=route.reduce((a,p)=>[Math.min(a[0],p[0]),Math.max(a[1],p[0]),Math.min(a[2],p[1]),Math.max(a[3],p[1]),Math.max(a[4],p[2])],[Infinity,-Infinity,Infinity,-Infinity,1]);
+ const cx=(bounds[0]+bounds[1])/2,cy=(bounds[2]+bounds[3])/2,span=Math.max(3,bounds[1]-bounds[0],bounds[3]-bounds[2],is3d?bounds[4]:0);
+ const scale=Math.min(w,h)*.68/span;
+ const project=p=>is3d?[w*.5+((p[0]-cx)-(p[1]-cy)*.55)*scale*.75,h*.66-((p[0]-cx)*.22+(p[1]-cy)*.43+p[2]*.65)*scale]:[w*.5+(p[0]-cx)*scale,h*.5-(p[1]-cy)*scale];
+ const n=5,step=span/n;
+ for(let i=-n;i<=n;i++){line(c,[project([cx+i*step,cy-span,0]),project([cx+i*step,cy+span,0])],"#294251",1);line(c,[project([cx-span,cy+i*step,0]),project([cx+span,cy+i*step,0])],"#294251",1)}
+ if(is3d){for(const b of (data.obstacles||[])){if(b.label==="Ground")continue;const [x,X,y,Y,z,Z]=b.extents;const corners=[[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z],[x,y,Z]].map(project);line(c,corners,"#8498a8",2);for(const [a,f] of [[x,y],[X,y],[X,Y],[x,Y]])line(c,[project([a,f,z]),project([a,f,Z])],"#657989",1)}}
+ line(c,route.map(project),"#fbbf24",2,[6,4]);line(c,trail.map(project),"#33d7b0",3);
+ route.forEach((p,i)=>{const [x,y]=project(p);c.fillStyle="#172433";c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();c.strokeStyle="#fbbf24";c.stroke();c.fillStyle="#fbbf24";c.font="11px system-ui";c.textAlign="center";c.fillText(String(i+1),x,y+4)});
+ const p=data.position;
+ if(p){
+   const [x,y]=project(p); if(is3d)line(c,[project([p[0],p[1],0]),[x,y]],"#6c91a5",1,[3,4]);
+   if(is3d){
+     const a=Math.max(.12,span*.045);const rotors=[[-a,-a,0],[a,-a,0],[a,a,0],[-a,a,0]];
+     rotors.forEach(r=>{const v=quat(data.quaternion,r);const e=project(v.map((k,i)=>k+p[i]));line(c,[[x,y],e],"#c9e0e8",4);c.beginPath();c.arc(e[0],e[1],7,0,Math.PI*2);c.strokeStyle="#5edacb";c.lineWidth=2;c.stroke()});
+   }
+   c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fillStyle="#33d7b0";c.fill();
+ }
+ c.textAlign="left";c.fillStyle=data.lighting==="night"?"#91a6b8":"#c1d4df";c.font="11px system-ui";c.fillText(is3d?"LOCAL EAST / NORTH / ALTITUDE (m)":"LOCAL EAST / NORTH (m)",12,16);
+}
+function render(){
+ if(!data)return;
+ if(!setupMap()){mapEl.hidden=true;local.hidden=false;renderCanvas(local,false)}
+ renderCanvas(scene,true);
+ document.getElementById("time").textContent=data.timestamp.toFixed(1)+" s";
+ document.getElementById("gps").textContent=data.geo_position?data.geo_position.map(n=>n.toFixed(5)).join(", "):"Awaiting simulation";
+ height();
+}
+window.addEventListener("message",e=>{if(e.source!==window.parent||e.data?.type!=="streamlit:render")return;data=e.data.args.payload;render()});
+const lib=document.createElement("script");lib.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";lib.crossOrigin="anonymous";
+lib.onload=()=>{leafletReady=!!window.L;render()};lib.onerror=()=>{note.textContent="Online map unavailable; local flight map is active.";render()};document.head.appendChild(lib);
+new ResizeObserver(()=>{if(map)map.invalidateSize({pan:false});renderCanvas(local,false);renderCanvas(scene,true);height()}).observe(document.body);
+send("streamlit:componentReady",{apiVersion:1});height();
+</script></body></html>

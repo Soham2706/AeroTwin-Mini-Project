@@ -112,6 +112,8 @@ def prepare_telemetry(result, mission):
         np.cumsum(energy_intervals)
     ))
 
+    df["estimated_hover_load_seconds"] = cumulative_load
+
     df["battery"] = np.clip(
         100.0 * (
             1.0 - cumulative_load / hover_endurance_seconds
@@ -154,6 +156,10 @@ def save_python_run(
         "physics_model": result.get("physics_model", "Crazyflie quadrotor"),
         "model_id": result.get("model_id", "crazyflie"),
         "terrain": result.get("terrain", "open_field"),
+        "weather": result.get("weather", "clear"),
+        "lighting": result.get("lighting", "day"),
+        "mission_profile": result.get("mission_profile", "waypoint"),
+        "estimated_hover_load_seconds": float(telemetry["estimated_hover_load_seconds"].iloc[-1]),
         "exit_status": result.get("exit_status", "Unknown"),
         "sim_rate": result.get("sim_rate", 100),
         "obstacles": result.get("obstacles", []),

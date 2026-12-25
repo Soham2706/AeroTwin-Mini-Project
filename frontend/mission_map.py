@@ -18,7 +18,7 @@ def _point(latitude, longitude, altitude):
     }
 
 
-def waypoint_editor(scenario_id, default_altitude):
+def waypoint_editor(scenario_id, default_altitude, show_altitude=True):
     """Start empty and let the operator select all route points."""
     prefix = f"route_{scenario_id}"
     points_key = prefix + "_points"
@@ -26,21 +26,27 @@ def waypoint_editor(scenario_id, default_altitude):
     clicked_key = prefix + "_last_click"
     st.session_state.setdefault(points_key, [])
     st.session_state.setdefault(rev_key, 0)
+    map_epoch=prefix+"_map_epoch"
+    st.session_state.setdefault(map_epoch,0)
 
     def save_points(points):
         st.session_state[points_key] = points
         st.session_state[rev_key] += 1
+        if not points:
+            st.session_state.pop(clicked_key,None)
+            st.session_state[map_epoch]+=1
         st.rerun()
 
     points = st.session_state[points_key]
     left, right = st.columns([2.15, 1])
     with right:
         st.markdown("#### Waypoint controls")
-        altitude = st.number_input(
-            "Altitude for new points (m)", min_value=0.1,
-            value=max(0.1, float(default_altitude)), step=0.5,
-            key=prefix + "_altitude",
-        )
+        altitude = max(0.1, float(default_altitude))
+        if show_altitude:
+            altitude = st.number_input(
+                "Height for new waypoints (m)", min_value=0.1,
+                value=altitude, step=0.5, key=prefix + "_altitude"
+            )
         with st.expander("Map centre / exact coordinates"):
             lat = st.number_input(
                 "Latitude", min_value=-85.0, max_value=85.0,
@@ -63,19 +69,20 @@ def waypoint_editor(scenario_id, default_altitude):
         if clear.button("Clear route", disabled=not points, key=prefix + "_clear"):
             save_points([])
         if len(points) > 1:
-            selected = st.selectbox(
-                "Reorder waypoint", list(range(len(points))),
-                format_func=lambda i: f"WP {i + 1}", key=prefix + "_order",
-            )
-            up, down = st.columns(2)
-            if up.button("Move up", disabled=selected == 0, key=prefix + "_up"):
-                reordered = points.copy()
-                reordered[selected-1], reordered[selected] = reordered[selected], reordered[selected-1]
-                save_points(reordered)
-            if down.button("Move down", disabled=selected == len(points)-1, key=prefix + "_down"):
-                reordered = points.copy()
-                reordered[selected+1], reordered[selected] = reordered[selected], reordered[selected+1]
-                save_points(reordered)
+            with st.expander("Reorder route"):
+                selected = st.selectbox(
+                    "Reorder waypoint", list(range(len(points))),
+                    format_func=lambda i: f"WP {i + 1}", key=prefix + "_order",
+                )
+                up, down = st.columns(2)
+                if up.button("Move up", disabled=selected == 0, key=prefix + "_up"):
+                    reordered = points.copy()
+                    reordered[selected-1], reordered[selected] = reordered[selected], reordered[selected-1]
+                    save_points(reordered)
+                if down.button("Move down", disabled=selected == len(points)-1, key=prefix + "_down"):
+                    reordered = points.copy()
+                    reordered[selected+1], reordered[selected] = reordered[selected], reordered[selected+1]
+                    save_points(reordered)
         st.caption("For a fast evaluation, zoom in and choose points only a few metres apart.")
 
     with left:
@@ -103,7 +110,7 @@ def waypoint_editor(scenario_id, default_altitude):
 
             event = st_folium(
                 picker, feature_group_to_add=group,
-                key=prefix + "_map", use_container_width=True, height=435,
+                key=f"{prefix}_map_{st.session_state[map_epoch]}", use_container_width=True, height=435,
                 returned_objects=["last_clicked"],
             ) or {}
             clicked = event.get("last_clicked")
@@ -122,25 +129,26 @@ def waypoint_editor(scenario_id, default_altitude):
 
     # The editor is deliberately applied explicitly: editing an input must not
     # silently overwrite a map click or a previously saved mission.
-    st.markdown("#### Route manifest")
-    edited = st.data_editor(
-        pd.DataFrame(points, columns=["latitude", "longitude", "altitude"], dtype=float),
-        num_rows="dynamic", hide_index=True, use_container_width=True,
-        key=f"{prefix}_table_{st.session_state[rev_key]}",
-        column_config={
-            "latitude": st.column_config.NumberColumn("Latitude", min_value=-85., max_value=85., format="%.7f", required=True),
-            "longitude": st.column_config.NumberColumn("Longitude", min_value=-180., max_value=180., format="%.7f", required=True),
-            "altitude": st.column_config.NumberColumn("Altitude (m)", min_value=0.1, format="%.2f", required=True),
-        },
-    )
-    if st.button("Apply table edits", key=prefix + "_apply"):
-        if edited.isna().any().any():
-            st.error("Complete or delete incomplete waypoint rows.")
-        else:
-            updated = [_point(r.latitude, r.longitude, r.altitude) for r in edited.itertuples()]
-            if updated != points:
-                save_points(updated)
-    st.caption("Apply edits before saving. The route begins at the first selected waypoint.")
+    with st.expander("Edit waypoint coordinates and heights"):
+        st.caption("Edit individual waypoint heights or exact coordinates and apply your changes.")
+        edited = st.data_editor(
+            pd.DataFrame(points, columns=["latitude", "longitude", "altitude"], dtype=float),
+            num_rows="dynamic", hide_index=True, use_container_width=True,
+            key=f"{prefix}_table_{st.session_state[rev_key]}",
+            column_config={
+                "latitude": st.column_config.NumberColumn("Latitude", min_value=-85., max_value=85., format="%.7f", required=True),
+                "longitude": st.column_config.NumberColumn("Longitude", min_value=-180., max_value=180., format="%.7f", required=True),
+                "altitude": st.column_config.NumberColumn("Altitude (m)", min_value=0.1, format="%.2f", required=True),
+            },
+        )
+        if st.button("Apply table edits", key=prefix + "_apply"):
+            if edited.isna().any().any():
+                st.error("Complete or delete incomplete waypoint rows.")
+            else:
+                updated = [_point(r.latitude, r.longitude, r.altitude) for r in edited.itertuples()]
+                if updated != points:
+                    save_points(updated)
+        st.caption("Apply edits before saving. The route begins at the first selected waypoint.")
     return points
 
 

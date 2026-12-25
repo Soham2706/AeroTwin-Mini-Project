@@ -106,7 +106,9 @@ class PythonMissionManager:
         model_id="crazyflie",
         terrain="open_field",
         on_frame=None,
-        sim_rate=50
+        sim_rate=50,
+        weather="clear",
+        lighting="day"
     ):
 
         # ==================================
@@ -265,7 +267,9 @@ class PythonMissionManager:
             tolerance=0.5,
             model_id=model_id,
             terrain=terrain,
-            on_frame=on_frame
+            on_frame=on_frame,
+            weather=weather,
+            lighting=lighting
         )
 
         # ==================================
@@ -305,6 +309,7 @@ class PythonMissionManager:
             "planned_distance": mission_distance,
 
             "sim_rate": sim_rate,
+            "mission_profile": scenario.get("mission_profile", "waypoint"),
 
             "estimated_duration": float(
                 estimated_duration

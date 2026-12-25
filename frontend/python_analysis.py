@@ -1,6 +1,7 @@
 
 import streamlit as st
 import pandas as pd
+from reports.report_generator import generate_comparison_report
 
 from database.repositories import (
     get_simulation_runs,
@@ -273,9 +274,12 @@ def show_python_analysis():
                 metrics["mission_speed"],
                 metrics["physics_model"],
                 metrics.get("terrain", "legacy"),
-                metrics.get("sim_rate", "legacy")
+                metrics.get("sim_rate", "legacy"),
+                metrics.get("weather","legacy"),
+                metrics.get("lighting","legacy")
             ))
 
+            alerts=analyze_python_telemetry(run_details["telemetry"])
             rows.append({
                 "Run": f"Run {run_id}",
 
@@ -283,6 +287,10 @@ def show_python_analysis():
                 "Physics Model": metrics["physics_model"],
                 "Terrain": metrics.get("terrain", "Not recorded"),
                 "Physics Hz": metrics.get("sim_rate", "Not recorded"),
+                "Weather": metrics.get("weather", "Not recorded"),
+                "Lighting": metrics.get("lighting", "Not recorded"),
+                "Critical Alerts": alerts["critical_events"],
+                "Warning Alerts": alerts["warning_events"],
 
                 "Wind Speed (m/s)":
                     metrics["wind_speed"],
@@ -319,7 +327,7 @@ def show_python_analysis():
         ):
             st.warning(
                 "The selected runs have different missions, "
-                "speeds, models, terrains or physics rates. Differences cannot be "
+                "speeds, models, terrains, weather, lighting or physics rates. Differences cannot be "
                 "attributed solely to wind."
             )
 
@@ -352,3 +360,8 @@ def show_python_analysis():
             mime="text/csv"
         )
 
+
+        st.download_button(
+            "Download Comparison PDF", data=generate_comparison_report(rows),
+            file_name="aerotwin_comparison.pdf", mime="application/pdf"
+        )

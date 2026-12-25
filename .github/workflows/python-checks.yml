@@ -29,3 +29,6 @@ jobs:
 
       - name: Run automated tests
         run: python -m pytest tests -v
+
+      - name: Check persistent live widget protocol
+        run: node tests/test_live_widget.js

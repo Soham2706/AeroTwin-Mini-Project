@@ -269,3 +269,59 @@ branch on the target Windows laptop before the review.
 the existing tracked directory is intentionally not deleted in this upgrade
 to avoid removing a student's local environment on checkout. Untrack it in
 a separate housekeeping commit after backing up the local environment.
+
+
+## Beginner workspace and stable live monitoring
+
+Use the five-button menu: **Home → Plan mission → Live flight → Results**.
+**Advanced** contains the original configuration, external-autopilot and
+diagnostic modules plus scenario comparison and fault-injection experiments.
+The main path no longer requires a separate generic scenario setup.
+
+The Plan page starts with no waypoints. In waypoint mode, every waypoint
+is user selected. Area survey mode creates parallel sweeps from a user-selected
+convex boundary (preview before saving). Perimeter observation closes a
+user-selected boundary, returning to its first point; there is no camera
+or target tracking. Choose altitude, wind, drone and terrain. Optional
+weather modes apply repeatable gust disturbances rather than real rain
+aerodynamics. Day/night changes the schematic visualization only.
+
+When starting a simulation, the worker thread owns RotorPy and the SQLite
+write; it does not call Streamlit. The live page polls the most recent
+snapshot at 0.75 s intervals. A single persistent browser component updates
+the existing map marker/trail and a local schematic canvas; it no longer
+recreates two Plotly charts at each physics callback. Navigation does not
+interrupt a running job. If Leaflet/online tiles are unavailable, a local
+route view remains available. A browser refresh or server stop may lose
+the session view; completed runs are still in SQLite if saved.
+
+### Chapter 4 synopsis objective traceability
+
+1. Configurable tests: physical Crazyflie/Hummingbird, selected terrain,
+   nominal speed, wind and mission type; weather is a gust proxy, lighting
+   is presentation-only.
+2. Autonomous missions: waypoint, convex-area survey, closed perimeter
+   observation from user inputs. All use the RotorPy SE3 controller in place
+   of the synopsis's SITL/Webots stack. No camera/surveillance sensing model.
+3. Stored telemetry: actual simulated pose, velocity, motor output/commands,
+   rotor-load battery estimate; SQLite + CSV.
+4. Metrics: completion, tracking error, final error, path length, altitude
+   variation, estimated battery use and equivalent hover-load seconds
+   (energy proxy, not measured Joules).
+5. Anomalies: explainable threshold rules and synthetic sensor-data fault
+   injection, in Results and Advanced; not automatic failure classification.
+6. Comparisons: re-fly the same saved mission with optional conditions;
+   compare metrics and critical/warning counts in Advanced.
+7. Results: interactive recorded geographic map, optional 3D replay,
+   telemetry charts, flight trajectory PDF, comparison CSV/PDF.
+8. Extensible architecture: scenario/route design, simulation, worker,
+   persistence, analysis and rendering remain separate. ML and hardware
+   integration are future work.
+
+Guide approval of the changed simulation stack and reduced weather,
+lighting, camera and energy fidelity remains required. Do not claim exact
+SITL/Webots implementation or real-world flight validation.
+
+Run: `python -m pytest -q` and `node tests/test_live_widget.js` (optional
+Node test for the update protocol). The browser visual and target Windows
+environment still require a live smoke test.
